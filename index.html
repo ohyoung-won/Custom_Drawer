@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D 가구 설계 시스템</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #ffffff; font-family: 'Pretendard', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        .ui-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 380px;
+            max-height: calc(100vh - 20px);
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            z-index: 100;
+            padding: 20px;
+            border: 1px solid #eee;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .tab-btn.active { border-bottom: 2px solid #2563eb; color: #2563eb; }
+        input[type="range"] { width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="ui" class="ui-panel" onwheel="event.stopPropagation()">
+    <h2 class="text-xl font-bold mb-4 border-bottom pb-2">가구 상세 설정</h2>
+    
+    <div class="flex space-x-2 mb-4 border-b">
+        <button onclick="showTab('basic')" class="tab-btn px-3 py-2 active">기본/커버</button>
+        <button onclick="showTab('structure')" class="tab-btn px-3 py-2">구조/하단</button>
+        <button onclick="showTab('hardware')" class="tab-btn px-3 py-2">잠금/손잡이</button>
+        <button onclick="showTab('export')" class="tab-btn px-3 py-2">내보내기</button>
+    </div>
+
+    <!-- 기본 및 덮개 설정 -->
+    <div id="tab-basic" class="tab-content active">
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">3D 환경</h3>
+            <label class="flex items-center space-x-2 mb-2">
+                <input type="checkbox" id="showGrid" onchange="toggleGrid()"> <span>격자무늬 표시</span>
+            </label>
+            <label class="flex items-center space-x-2">
+                <input type="checkbox" id="blueprintMode" onchange="toggleBlueprint()"> <span>도면 모드 (치수 및 평면)</span>
+            </label>
+            <p class="text-[10px] text-gray-400 mt-2">* Shift + 드래그: 시점 이동 / 드래그: 회전</p>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">덮개 설정 (Overlay)</h3>
+            <div class="space-y-2">
+                <label class="flex justify-between items-center">
+                    <span>측판 덮개</span>
+                    <input type="checkbox" id="sideOverlay" onchange="updateModel()">
+                </label>
+                <label class="flex justify-between items-center">
+                    <span>지판 덮개</span>
+                    <input type="checkbox" id="bottomOverlay" onchange="updateModel()">
+                </label>
+                <label class="flex justify-between items-center">
+                    <span>상판 덮개</span>
+                    <input type="checkbox" id="topOverlay" checked onchange="updateModel()">
+                </label>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">상판 두께 및 색상</h3>
+            <div class="space-y-3">
+                <div>
+                    <span class="text-sm">상판 두께:</span>
+                    <select id="topThickness" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="18">18mm</option>
+                        <option value="23">23mm</option>
+                        <option value="28">28mm</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="topTexture" onchange="updateModel()" class="border rounded p-1 text-sm">
+                        <option value="plain">민무늬</option>
+                        <option value="wood">나무 무늬</option>
+                    </select>
+                    <select id="topColor" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="#ffffff" selected>화이트</option>
+                        <option value="#f5f5dc">베이지</option>
+                        <option value="#d2b48c">라이트 우드</option>
+                        <option value="#8b4513">새들 브라운</option>
+                        <option value="#4a2c2a">다크 월넛</option>
+                        <option value="#808080">그레이</option>
+                        <option value="#2c3e50">네이비 그레이</option>
+                        <option value="#1a1a1a">블랙</option>
+                        <option value="#e6e6e6">라이트 그레이</option>
+                        <option value="#deb887">버리우드</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">측판 두께 및 색상</h3>
+            <div class="space-y-3">
+                <div>
+                    <span class="text-sm">측판 두께:</span>
+                    <select id="sideThickness" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="15">15mm</option>
+                        <option value="18" selected>18mm</option>
+                        <option value="23">23mm</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="sideTexture" onchange="updateModel()" class="border rounded p-1 text-sm">
+                        <option value="plain">민무늬</option>
+                        <option value="wood">나무 무늬</option>
+                    </select>
+                    <select id="sideColor" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="#ffffff" selected>화이트</option>
+                        <option value="#f5f5dc">베이지</option>
+                        <option value="#d2b48c">라이트 우드</option>
+                        <option value="#8b4513">새들 브라운</option>
+                        <option value="#4a2c2a">다크 월넛</option>
+                        <option value="#808080">그레이</option>
+                        <option value="#2c3e50">네이비 그레이</option>
+                        <option value="#1a1a1a">블랙</option>
+                        <option value="#e6e6e6">라이트 그레이</option>
+                        <option value="#deb887">버리우드</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">지판 두께 및 색상</h3>
+            <div class="space-y-3">
+                <div>
+                    <span class="text-sm">지판 두께:</span>
+                    <select id="bottomThickness" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="15">15mm</option>
+                        <option value="18" selected>18mm</option>
+                        <option value="23">23mm</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="bottomTexture" onchange="updateModel()" class="border rounded p-1 text-sm">
+                        <option value="plain">민무늬</option>
+                        <option value="wood">나무 무늬</option>
+                    </select>
+                    <select id="bottomColor" onchange="updateModel()" class="w-full border rounded p-1 text-sm">
+                        <option value="#ffffff" selected>화이트</option>
+                        <option value="#f5f5dc">베이지</option>
+                        <option value="#d2b48c">라이트 우드</option>
+                        <option value="#8b4513">새들 브라운</option>
+                        <option value="#4a2c2a">다크 월넛</option>
+                        <option value="#808080">그레이</option>
+                        <option value="#2c3e50">네이비 그레이</option>
+                        <option value="#1a1a1a">블랙</option>
+                        <option value="#e6e6e6">라이트 그레이</option>
+                        <option value="#deb887">버리우드</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 구조 및 하단부 설정 -->
+    <div id="tab-structure" class="tab-content">
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">서랍 구성</h3>
+            <div class="flex items-center space-x-2 mb-4">
+                <span class="text-sm">단수:</span>
+                <input type="number" id="drawerCount" min="1" max="10" value="3" onchange="changeDrawerCount()" class="w-16 border rounded p-1">
+                <button onclick="unifyAllColors()" class="text-xs bg-blue-600 text-white px-3 py-1 rounded shadow-sm hover:bg-blue-700">전체 색상 통일</button>
+            </div>
+            <div id="drawerList" class="space-y-2 max-h-60 overflow-y-auto border-t pt-2">
+                <!-- 서랍별 조절 UI 동적 생성 -->
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">상부탭 설정</h3>
+            <label class="flex items-center space-x-2 mb-2">
+                <input type="checkbox" id="showTopTab" onchange="updateModel()"> <span>상부탭 표시</span>
+            </label>
+            <div id="topTabOptions" class="hidden space-y-2 pl-4 border-l-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-sm">높이:</span>
+                    <input type="number" id="topTabHeight" value="50" min="20" onchange="updateModel()" class="w-16 border rounded p-1">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="topTabTexture" onchange="updateModel()" class="border rounded p-1 text-xs">
+                        <option value="plain">민무늬</option>
+                        <option value="wood">나무</option>
+                    </select>
+                    <select id="topTabColor" onchange="updateModel()" class="w-full border rounded p-1 text-xs">
+                        <!-- 동적으로 채워짐 -->
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">하단부 (발) 설정</h3>
+            <select id="bottomType" onchange="updateModel()" class="w-full border rounded p-2 mb-2">
+                <option value="legs">번즈발 형태</option>
+                <option value="base">걸레받이 형태</option>
+            </select>
+            <div class="space-y-2 pl-2">
+                <div class="flex justify-between text-sm">
+                    <span>하단 높이:</span>
+                    <input type="number" id="bottomHeight" value="55" onchange="updateModel()" class="w-16 border rounded p-1">
+                </div>
+                <div id="legOptions">
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <div>앞발: <select id="frontLegType" onchange="updateModel()"><option value="leg">번즈발</option><option value="caster">캐스터</option></select></div>
+                        <div>뒷발: <select id="backLegType" onchange="updateModel()"><option value="leg">번즈발</option><option value="caster" selected>캐스터</option></select></div>
+                    </div>
+                    <div class="mt-2">
+                        <span class="text-xs">발 색상:</span>
+                        <select id="legColor" onchange="updateModel()" class="w-full border rounded p-1 text-xs">
+                            <option value="#000000">검정</option>
+                            <option value="#ffffff">백색</option>
+                            <option value="#c0c0c0">실버</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 하드웨어 설정 -->
+    <div id="tab-hardware" class="tab-content">
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">잠금장치</h3>
+            <select id="lockType" onchange="updateModel()" class="w-full border rounded p-2 mb-2">
+                <option value="none">키 없음</option>
+                <option value="basic" selected>기본키 (20파이)</option>
+                <option value="digital">전자키 (100x30)</option>
+                <option value="dial">다이얼키 (90x40)</option>
+            </select>
+            <div class="flex justify-between items-center text-sm mb-2">
+                <span>위치:</span>
+                <select id="lockPos" onchange="updateModel()"><option value="left">좌측</option><option value="right" selected>우측</option></select>
+            </div>
+            <div class="flex justify-between items-center text-sm">
+                <span>색상:</span>
+                <select id="lockColor" onchange="updateModel()"><option value="#c0c0c0">실버</option><option value="#000000">검정</option><option value="#ffffff">백색</option></select>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <h3 class="font-semibold text-gray-700 mb-2">손잡이</h3>
+            <div class="mb-4 space-y-2 border-b pb-4">
+                <select id="handleType" onchange="updateModel()" class="w-full border rounded p-2 mb-2">
+                    <option value="recessed_circle">매립: 원형 오목이(44파이)</option>
+                    <option value="recessed_lux">매립: 매립럭스(110x36)</option>
+                    <option value="knob" selected>돌출: 단추손잡이(25파이)</option>
+                    <option value="vienna">돌출: 비엔나(140mm)</option>
+                </select>
+                <div class="flex justify-between items-center text-sm">
+                    <span>손잡이 색상:</span>
+                    <select id="handleColor" onchange="updateModel()"><option value="#ffffff">백색</option><option value="#c0c0c0" selected>실버</option><option value="#000000">블랙</option></select>
+                </div>
+            </div>
+            
+            <div id="topTabHandleOption" class="hidden">
+                <label class="flex items-center justify-between text-sm p-2 bg-blue-50 rounded border border-blue-100">
+                    <span class="font-medium text-blue-800">상부탭 손잡이 표시</span>
+                    <input type="checkbox" id="showTopTabHandle" checked onchange="updateModel()" class="w-4 h-4">
+                </label>
+                <p class="text-[10px] text-blue-600 mt-1 pl-1">* 상부탭이 활성화된 경우에만 적용됩니다.</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- 내보내기 -->
+    <div id="tab-export" class="tab-content">
+        <div class="space-y-3">
+            <button onclick="exportPDF()" class="w-full bg-red-600 text-white p-2 rounded hover:bg-red-700 transition">PDF 내보내기 (BOM)</button>
+            <button onclick="exportExcel()" class="w-full bg-green-600 text-white p-2 rounded hover:bg-green-700 transition">Excel BOM 내보내기</button>
+            <button onclick="exportModel('dae')" class="w-full bg-gray-700 text-white p-2 rounded hover:bg-gray-800 transition">DAE 파일 내보내기</button>
+            <button onclick="exportModel('dwg')" class="w-full bg-gray-700 text-white p-2 rounded hover:bg-gray-800 transition">DWG 파일 내보내기 (3D)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 설정 변수 ---
+    let width = 405, depth = 580, height = 605;
+    let scene, camera, renderer, furnitureGroup, gridHelper, dimensionGroup;
+    let isBlueprint = false;
+    let drawerHeights = [150, 150, 150];
+    const DOOR_THICKNESS = 20;
+    const BACK_PLATE_THICKNESS = 3;
+    const BODY_COLOR = "#ffffff"; 
+
+    // --- 카메라 조작 변수 ---
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+    let theta = Math.PI / 4;
+    let phi = Math.PI / 6;
+    let radius = 1800;
+    let target = new THREE.Vector3(0, 300, 0);
+
+    const FURNITURE_COLORS = [
+        { value: "#ffffff", label: "화이트" },
+        { value: "#f5f5dc", label: "베이지" },
+        { value: "#d2b48c", label: "라이트 우드" },
+        { value: "#8b4513", label: "새들 브라운" },
+        { value: "#4a2c2a", label: "다크 월넛" },
+        { value: "#808080", label: "그레이" },
+        { value: "#2c3e50", label: "네이비 그레이" },
+        { value: "#1a1a1a", label: "블랙" },
+        { value: "#e6e6e6", label: "라이트 그레이" },
+        { value: "#deb887", label: "버리우드" }
+    ];
+
+    function generateWoodTexture(baseColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 220; i++) {
+            ctx.beginPath();
+            let x = Math.random() * 512;
+            ctx.moveTo(x, 0);
+            for (let y = 0; y < 512; y += 8) {
+                x += (Math.sin(y / 60) + (Math.random() - 0.5) * 1.5) * 2.5;
+                ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        return texture;
+    }
+
+    function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffffff);
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 10000);
+        updateCameraPosition();
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xffffff, 0.45);
+        sunLight.position.set(500, 1000, 500);
+        scene.add(sunLight);
+
+        furnitureGroup = new THREE.Group();
+        scene.add(furnitureGroup);
+
+        dimensionGroup = new THREE.Group();
+        scene.add(dimensionGroup);
+
+        gridHelper = new THREE.GridHelper(2000, 20, 0xcccccc, 0xeeeeee);
+        gridHelper.visible = false;
+        scene.add(gridHelper);
+
+        initInteractions();
+        initUI();
+        updateModel();
+        animate();
+    }
+
+    function initUI() {
+        const colorOptions = FURNITURE_COLORS.map(c => `<option value="${c.value}">${c.label}</option>`).join('');
+        document.getElementById('topTabColor').innerHTML = colorOptions;
+        changeDrawerCount();
+    }
+
+    function initInteractions() {
+        window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+        window.addEventListener('mousedown', (e) => { 
+            if(e.target.tagName === 'CANVAS') {
+                isDragging = true;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            }
+        });
+        window.addEventListener('mouseup', () => { isDragging = false; });
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const deltaX = e.clientX - previousMousePosition.x;
+            const deltaY = e.clientY - previousMousePosition.y;
+            if (e.shiftKey) {
+                const panSpeed = radius * 0.001;
+                const vRight = new THREE.Vector3();
+                const vUp = new THREE.Vector3();
+                camera.matrix.extractBasis(vRight, vUp, new THREE.Vector3());
+                vRight.multiplyScalar(-deltaX * panSpeed);
+                vUp.multiplyScalar(deltaY * panSpeed);
+                target.add(vRight).add(vUp);
+            } else {
+                theta -= deltaX * 0.01;
+                phi += deltaY * 0.01;
+                phi = Math.max(0.1, Math.min(Math.PI / 2 - 0.1, phi));
+            }
+            updateCameraPosition();
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+        renderer.domElement.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            radius += e.deltaY * 0.5;
+            radius = Math.max(500, Math.min(5000, radius));
+            updateCameraPosition();
+        }, { passive: false });
+        window.addEventListener('resize', () => {
+            const aspect = window.innerWidth / window.innerHeight;
+            if (isBlueprint) {
+                camera.left = -1000 * aspect;
+                camera.right = 1000 * aspect;
+                camera.top = 1000;
+                camera.bottom = -1000;
+            } else {
+                camera.aspect = aspect;
+            }
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    }
+
+    function updateCameraPosition() {
+        camera.position.x = target.x + radius * Math.sin(phi) * Math.cos(theta);
+        camera.position.y = target.y + radius * Math.cos(phi);
+        camera.position.z = target.z + radius * Math.sin(phi) * Math.sin(theta);
+        camera.lookAt(target);
+    }
+
+    function updateModel() {
+        while(furnitureGroup.children.length > 0) furnitureGroup.remove(furnitureGroup.children[0]);
+        while(dimensionGroup.children.length > 0) dimensionGroup.remove(dimensionGroup.children[0]);
+
+        const t_top = parseInt(document.getElementById('topThickness').value);
+        const t_side = parseInt(document.getElementById('sideThickness').value);
+        const t_bottom = parseInt(document.getElementById('bottomThickness').value);
+        const b_height = parseInt(document.getElementById('bottomHeight').value);
+        const isSideOverlay = document.getElementById('sideOverlay').checked;
+        const isBottomOverlay = document.getElementById('bottomOverlay').checked;
+        const isTopOverlay = document.getElementById('topOverlay').checked;
+        const b_type = document.getElementById('bottomType').value;
+        const showTopTab = document.getElementById('showTopTab').checked;
+        const tabHeight = showTopTab ? parseInt(document.getElementById('topTabHeight').value) : 0;
+        const showTopTabHandle = document.getElementById('showTopTabHandle').checked;
+
+        document.getElementById('topTabOptions').className = showTopTab ? "space-y-2 pl-4 border-l-2" : "hidden";
+        document.getElementById('topTabHandleOption').className = showTopTab ? "block" : "hidden";
+
+        const getMat = (color, textureType) => {
+            if (isBlueprint) {
+                return new THREE.MeshStandardMaterial({ 
+                    color: 0xffffff, 
+                    roughness: 1, 
+                    metalness: 0,
+                    transparent: true,
+                    opacity: 0.9
+                });
+            }
+            const params = { color: color };
+            if (textureType === 'wood') {
+                params.map = generateWoodTexture(color);
+                params.color = 0xffffff;
+            }
+            return new THREE.MeshStandardMaterial(params);
+        };
+
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000 });
+
+        const addMeshWithEdges = (geom, mat, pos, name = "") => {
+            const mesh = new THREE.Mesh(geom, mat);
+            mesh.position.copy(pos);
+            furnitureGroup.add(mesh);
+
+            if (isBlueprint) {
+                const edges = new THREE.EdgesGeometry(geom);
+                const line = new THREE.LineSegments(edges, edgeMat);
+                line.position.copy(pos);
+                furnitureGroup.add(line);
+            }
+            return mesh;
+        };
+
+        const sideDepth = isSideOverlay ? depth : depth - DOOR_THICKNESS;
+        const sideHeight = (b_type === 'base' ? height : height - b_height) - t_top;
+        const sideY = b_type === 'base' ? sideHeight/2 : b_height + sideHeight/2;
+
+        addMeshWithEdges(new THREE.BoxGeometry(t_side, sideHeight, sideDepth), getMat(document.getElementById('sideColor').value, document.getElementById('sideTexture').value), new THREE.Vector3(-width/2 + t_side/2, sideY, (isSideOverlay ? 0 : -DOOR_THICKNESS/2)));
+        addMeshWithEdges(new THREE.BoxGeometry(t_side, sideHeight, sideDepth), getMat(document.getElementById('sideColor').value, document.getElementById('sideTexture').value), new THREE.Vector3(width/2 - t_side/2, sideY, (isSideOverlay ? 0 : -DOOR_THICKNESS/2)));
+
+        const bottomDepth = isBottomOverlay ? depth : depth - DOOR_THICKNESS;
+        const bottomWidth = width - (t_side * 2);
+        addMeshWithEdges(new THREE.BoxGeometry(bottomWidth, t_bottom, bottomDepth), getMat(document.getElementById('bottomColor').value, document.getElementById('bottomTexture').value), new THREE.Vector3(0, b_height + t_bottom/2, (isBottomOverlay ? 0 : -DOOR_THICKNESS/2)));
+
+        const topWidth = width;
+        const topDepth = isTopOverlay ? depth : depth - DOOR_THICKNESS;
+        addMeshWithEdges(new THREE.BoxGeometry(topWidth, t_top, topDepth), getMat(document.getElementById('topColor').value, document.getElementById('topTexture').value), new THREE.Vector3(0, height - t_top/2, (isTopOverlay ? 0 : -DOOR_THICKNESS/2)));
+
+        const backPlateHeight = height - b_height - t_top;
+        const backZOffset = isSideOverlay ? -depth/2 + BACK_PLATE_THICKNESS/2 : -depth/2 + DOOR_THICKNESS/2 + BACK_PLATE_THICKNESS/2;
+        addMeshWithEdges(new THREE.BoxGeometry(width - (t_side * 2), backPlateHeight, BACK_PLATE_THICKNESS), getMat(BODY_COLOR, 'plain'), new THREE.Vector3(0, b_height + backPlateHeight/2, backZOffset));
+
+        if (b_type === 'legs') {
+            const createLeg = (x, z, type) => {
+                const mat = isBlueprint ? new THREE.MeshStandardMaterial({color: 0xffffff}) : new THREE.MeshStandardMaterial({color: document.getElementById('legColor').value});
+                const geom = (type === 'leg') ? new THREE.CylinderGeometry(30, 22, b_height, 16) : new THREE.BoxGeometry(40, b_height, 40);
+                addMeshWithEdges(geom, mat, new THREE.Vector3(x, b_height/2, z));
+            };
+            const lx = width/2 - 50, lz = depth/2 - 50;
+            createLeg(-lx, lz, document.getElementById('frontLegType').value);
+            createLeg(lx, lz, document.getElementById('frontLegType').value);
+            createLeg(-lx, -lz, document.getElementById('backLegType').value);
+            createLeg(lx, -lz, document.getElementById('backLegType').value);
+        } else {
+            addMeshWithEdges(new THREE.BoxGeometry(width - (t_side * 2), b_height, t_side), getMat(BODY_COLOR, 'plain'), new THREE.Vector3(0, b_height/2, depth/2 - 20 - t_side/2 + (isSideOverlay ? DOOR_THICKNESS : 0)));
+        }
+
+        let currentYOffset = b_height + (isBottomOverlay ? t_bottom : 0);
+        let availableDoorHeight = height - b_height - t_top - (isBottomOverlay ? t_bottom : 0);
+
+        if (showTopTab) {
+            const tabWidth = isSideOverlay ? width - (t_side * 2) - 1 : width - 1;
+            const tabPos = new THREE.Vector3(0, height - t_top - tabHeight/2, depth/2 - DOOR_THICKNESS/2);
+            addMeshWithEdges(new THREE.BoxGeometry(tabWidth, tabHeight - 2, DOOR_THICKNESS), getMat(document.getElementById('topTabColor').value, document.getElementById('topTabTexture').value), tabPos);
+            drawHardware(tabPos.x, tabPos.y, tabPos.z, tabWidth, true, showTopTabHandle);
+            availableDoorHeight -= tabHeight;
+        }
+
+        const drawerCount = parseInt(document.getElementById('drawerCount').value);
+        const netHeight = availableDoorHeight - (drawerCount - 1) * 2;
+        const currentSum = drawerHeights.reduce((a, b) => a + b, 0);
+
+        drawerHeights.forEach((h, i) => {
+            const dHeight = (h / currentSum) * netHeight;
+            const dWidth = isSideOverlay ? width - (t_side * 2) - 1 : width - 1;
+            const dPos = new THREE.Vector3(0, currentYOffset + dHeight/2, depth/2 - DOOR_THICKNESS/2);
+            addMeshWithEdges(new THREE.BoxGeometry(dWidth, dHeight, DOOR_THICKNESS), getMat(document.getElementById(`dCol_${i}`)?.value || '#ffffff', document.getElementById(`dTex_${i}`)?.value || 'plain'), dPos);
+            drawHardware(dPos.x, dPos.y, dPos.z, dWidth, (!showTopTab && i === drawerCount - 1), true);
+            currentYOffset += dHeight + 2;
+        });
+
+        if (isBlueprint) drawDimensions();
+    }
+
+    function drawDimensions() {
+        const createText = (text, pos) => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256; canvas.height = 128;
+            ctx.fillStyle = 'white'; ctx.fillRect(0,0,256,128);
+            ctx.fillStyle = 'black'; ctx.font = 'bold 50px Arial'; ctx.textAlign = 'center';
+            ctx.fillText(text, 128, 75);
+            const tex = new THREE.CanvasTexture(canvas);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+            sprite.position.copy(pos);
+            sprite.scale.set(120, 60, 1);
+            dimensionGroup.add(sprite);
+        };
+
+        const createLine = (p1, p2) => {
+            const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+            const line = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0x000000 }));
+            dimensionGroup.add(line);
+        };
+
+        const offset = 100;
+        createLine(new THREE.Vector3(-width/2, height + offset, depth/2), new THREE.Vector3(width/2, height + offset, depth/2));
+        createText(`${width}mm`, new THREE.Vector3(0, height + offset + 50, depth/2));
+        createLine(new THREE.Vector3(width/2 + offset, 0, depth/2), new THREE.Vector3(width/2 + offset, height, depth/2));
+        createText(`${height}mm`, new THREE.Vector3(width/2 + offset + 50, height/2, depth/2));
+        createLine(new THREE.Vector3(-width/2 - offset, 0, -depth/2), new THREE.Vector3(-width/2 - offset, 0, depth/2));
+        createText(`${depth}mm`, new THREE.Vector3(-width/2 - offset - 50, 0, 0));
+    }
+
+    function drawHardware(x, y, z, doorW, canHaveLock, showHandle) {
+        if (!showHandle && !canHaveLock) return;
+        const hwGroup = new THREE.Group();
+        hwGroup.position.set(x, y, z + DOOR_THICKNESS/2);
+        furnitureGroup.add(hwGroup);
+
+        const lockType = document.getElementById('lockType').value;
+        const lockPos = document.getElementById('lockPos').value;
+        const hType = document.getElementById('handleType').value;
+
+        const hwMat = isBlueprint ? new THREE.LineBasicMaterial({ color: 0x000000 }) : new THREE.MeshStandardMaterial({ color: document.getElementById('handleColor').value });
+
+        if (canHaveLock && lockType !== 'none') {
+            const lx = (lockPos === 'left' ? -doorW/2 + 30 : doorW/2 - 30);
+            const lockMesh = new THREE.Mesh(new THREE.CircleGeometry(10, 16), isBlueprint ? new THREE.MeshBasicMaterial({color:0xffffff}) : hwMat);
+            lockMesh.position.set(lx, 0, 1);
+            if(isBlueprint) {
+                const edge = new THREE.LineLoop(new THREE.CircleGeometry(10, 16), hwMat);
+                edge.position.set(lx, 0, 1.1);
+                hwGroup.add(edge);
+            }
+            hwGroup.add(lockMesh);
+        }
+
+        if (showHandle) {
+            let hObj;
+            if (hType === 'knob') {
+                // 단추손잡이: 지름 25파이(반지름 12.5), 깊이 23mm, 하단 14파이(반지름 7)
+                // CylinderGeometry(radiusTop, radiusBottom, height, radialSegments)
+                // 문에 부착되어야 하므로 Z축 방향으로 누워있어야 함
+                const knobGeom = new THREE.CylinderGeometry(12.5, 7, 23, 32);
+                hObj = new THREE.Mesh(knobGeom, isBlueprint ? new THREE.MeshBasicMaterial({color:0xffffff}) : hwMat);
+                
+                // 손잡이가 문 바깥쪽(Z+)을 향하도록 회전 (기본 Cylinder는 Y축 기준이므로 X축 90도 회전)
+                hObj.rotation.x = Math.PI / 2;
+                // 깊이 23mm이므로 문 표면에서 23/2만큼 튀어나오게 위치
+                hObj.position.z = 23 / 2;
+
+                if (isBlueprint) {
+                    const edges = new THREE.EdgesGeometry(knobGeom);
+                    const edgeLine = new THREE.LineSegments(edges, hwMat);
+                    hObj.add(edgeLine);
+                }
+            } else if (hType.startsWith('recessed')) {
+                const w = hType.includes('lux') ? 110 : 44;
+                const h = hType.includes('lux') ? 36 : 44;
+                hObj = new THREE.Mesh(new THREE.BoxGeometry(w, h, 2), isBlueprint ? new THREE.MeshBasicMaterial({color:0xffffff}) : hwMat);
+                if(isBlueprint) {
+                    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, 2)), hwMat);
+                    edge.position.z = 0.1;
+                    hwGroup.add(edge);
+                }
+                hObj.position.z = 1;
+            } else {
+                // 비엔나 등 기타 돌출 손잡이
+                hObj = new THREE.Mesh(new THREE.BoxGeometry(30, 10, 20), isBlueprint ? new THREE.MeshBasicMaterial({color:0xffffff}) : hwMat);
+                if(isBlueprint) {
+                    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(30, 10, 20)), hwMat);
+                    edge.position.z = 0.1;
+                    hwGroup.add(edge);
+                }
+                hObj.position.z = 1;
+            }
+            hwGroup.add(hObj);
+        }
+    }
+
+    function showTab(id) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + id).classList.add('active');
+        if (event && event.currentTarget) event.currentTarget.classList.add('active');
+    }
+
+    function toggleGrid() { gridHelper.visible = document.getElementById('showGrid').checked; }
+
+    function toggleBlueprint() {
+        isBlueprint = document.getElementById('blueprintMode').checked;
+        const aspect = window.innerWidth / window.innerHeight;
+        if (isBlueprint) {
+            camera = new THREE.OrthographicCamera(-1000 * aspect, 1000 * aspect, 1000, -1000, 1, 10000);
+            camera.zoom = 1.5;
+            scene.background = new THREE.Color(0xffffff);
+        } else {
+            camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 10000);
+        }
+        camera.updateProjectionMatrix();
+        updateCameraPosition();
+        updateModel();
+    }
+
+    function changeDrawerCount() {
+        const count = parseInt(document.getElementById('drawerCount').value);
+        const list = document.getElementById('drawerList');
+        list.innerHTML = '';
+        drawerHeights = Array(count).fill(100);
+        const colorOptions = FURNITURE_COLORS.map(c => `<option value="${c.value}">${c.label}</option>`).join('');
+        for(let i=0; i<count; i++) {
+            const div = document.createElement('div');
+            div.className = "p-2 border rounded bg-gray-50 text-xs shadow-sm";
+            div.innerHTML = `
+                <div class="flex justify-between mb-1"><span>${i+1}단 높이 비중</span><input type="range" min="50" max="500" value="100" oninput="updateDrawerHeight(${i}, this.value)"></div>
+                <div class="grid grid-cols-2 gap-1">
+                    <select id="dTex_${i}" onchange="updateModel()" class="p-1 border rounded bg-white">
+                        <option value="plain">민무늬</option><option value="wood">나무</option>
+                    </select>
+                    <select id="dCol_${i}" onchange="updateModel()" class="p-1 border rounded bg-white">
+                        ${colorOptions}
+                    </select>
+                </div>
+            `;
+            list.appendChild(div);
+        }
+        updateModel();
+    }
+
+    function updateDrawerHeight(index, val) { drawerHeights[index] = parseInt(val); updateModel(); }
+
+    function unifyAllColors() {
+        const firstCol = document.getElementById('dCol_0').value;
+        const firstTex = document.getElementById('dTex_0').value;
+        for(let i=1; i<drawerHeights.length; i++) {
+            const colElem = document.getElementById(`dCol_${i}`);
+            const texElem = document.getElementById(`dTex_${i}`);
+            if(colElem) colElem.value = firstCol;
+            if(texElem) texElem.value = firstTex;
+        }
+        updateModel();
+    }
+
+    function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); }
+    window.onload = init;
+</script>
+</body>
+</html>
